@@ -26,6 +26,10 @@ inputs:
     description: 'Name of the registry service account bound to the job through workload-identity-provider.'
     required: false
     default: ''
+  cache:
+    description: 'Restore and save the odoopack package store with actions/cache, keyed by the hash of odoopack.lock, so that an unchanged lockfile downloads nothing.'
+    required: false
+    default: 'false'
 
 outputs:
   version:
@@ -34,6 +38,9 @@ outputs:
   odoopack-path:
     description: 'Absolute path to the installed odoopack binary.'
     value: ${{ steps.install.outputs.odoopack-path }}
+  cache-hit:
+    description: 'Whether the package store was restored for exactly this odoopack.lock.'
+    value: ${{ steps.cache.outputs.cache-hit }}
 
 runs:
   using: 'composite'
@@ -117,6 +124,28 @@ runs:
         echo "version=${tag}" >> "$GITHUB_OUTPUT"
         echo "odoopack-path=${install_dir}/${bin}" >> "$GITHUB_OUTPUT"
         echo "installed odoopack ${tag} to ${install_dir}/${bin}"
+
+    # A fixed directory in runner.temp, so the path is the same on restore and
+    # save whatever XDG_CACHE_HOME the runner sets.
+    - id: cache-dir
+      if: inputs.cache == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        dir="${RUNNER_TEMP}/odoopack-cache"
+        echo "ODOOPACK_CACHE_DIR=${dir}" >> "$GITHUB_ENV"
+        echo "dir=${dir}" >> "$GITHUB_OUTPUT"
+
+    # restore-keys brings back the store of an older lockfile, so a changed
+    # lockfile downloads only the packages it adds.
+    - id: cache
+      if: inputs.cache == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.cache-dir.outputs.dir }}/store
+        key: odoopack-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/odoopack.lock') }}
+        restore-keys: |
+          odoopack-${{ runner.os }}-${{ runner.arch }}-
 
     - id: auth
       if: inputs.token != '' || inputs.workload-identity-provider != '' || inputs.service-account != ''

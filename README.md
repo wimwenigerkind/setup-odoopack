@@ -57,6 +57,21 @@ steps:
 
 On Forgejo Actions set `enable-openid-connect: true` on the job instead.
 
+### Cache the package store
+
+With `cache: true` the action points `ODOOPACK_CACHE_DIR` into the runner's temp directory and saves the package store with [actions/cache](https://github.com/actions/cache) at the end of the job. The key is the hash of `odoopack.lock`: a job with an unchanged lockfile downloads no package, and a changed lockfile restores the previous store and downloads only what it adds. On Forgejo Actions the runner needs its cache server enabled.
+
+```yaml
+- uses: wimwenigerkind/setup-odoopack@v0
+  with:
+    registry-url: https://registry.example.com
+    token: ${{ secrets.ODOOPACK_TOKEN }}
+    cache: true
+- run: odoopack install
+```
+
+A package found in the store is not requested from the registry again; the checksum in the lockfile still verifies its content. A revoked read permission therefore shows up only once the lockfile changes.
+
 ## Inputs
 
 | Input | Default | Description |
@@ -66,6 +81,7 @@ On Forgejo Actions set `enable-openid-connect: true` on the job instead.
 | `registry-url` | `''` | Base URL the token authenticates against, e.g. `https://registry.example.com`. |
 | `workload-identity-provider` | `''` | Provider name configured in the registry. With `service-account`, replaces `token`. |
 | `service-account` | `''` | Service account bound to the job through that provider. |
+| `cache` | `false` | Restore and save the package store with actions/cache, keyed by `odoopack.lock`. |
 
 ## Outputs
 
@@ -73,6 +89,7 @@ On Forgejo Actions set `enable-openid-connect: true` on the job instead.
 | --- | --- |
 | `version` | The release tag that was installed. |
 | `odoopack-path` | Absolute path to the installed `odoopack` binary. |
+| `cache-hit` | Whether the package store was restored for exactly this `odoopack.lock`. |
 
 ## Platforms
 
